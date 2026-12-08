@@ -4,7 +4,8 @@ Get to the bottom of your Instagram **Saved** posts in one click.
 
 Instagram's Saved grid loads about a dozen posts at a time, so reaching your
 oldest saves by hand means a lot of scrolling. This project does it for you. It
-opens your saved posts, scrolls at a human pace until nothing new loads, shows
+opens your saved posts, jumps to the bottom again and again as fast as Instagram
+loads the next batch until nothing new comes, shows
 a counter while it works, and stops at the very bottom. It can also give you
 the full list of saved post links.
 
@@ -97,9 +98,10 @@ Optional settings, set before running the script:
 
 ```js
 window.IG_SAVES_CONFIG = {
-  minDelayMs: 900,   // shortest pause between scroll steps
-  maxDelayMs: 1800,  // longest pause
-  idleRounds: 10,    // steps at the bottom with nothing new before it stops
+  waitMs: 2000,      // how long to wait for the next batch before checking for the end
+  endChecks: 2,      // empty waits in a row that mean "this is the bottom"
+  minDelayMs: 0,     // extra pause after each batch (0 = full speed)
+  maxDelayMs: 0,     // with minDelayMs, a random pause in between
   stallMinutes: 4,   // stop if no new post appears for this long
   maxMinutes: 90,    // hard stop per run; igSaves.start() continues
   badge: true        // show the progress badge
@@ -108,12 +110,17 @@ window.IG_SAVES_CONFIG = {
 
 ## How it knows it's at the bottom
 
-Each step scrolls about one screen, waits a random 0.9 to 1.8 seconds, and
-collects any new post links. At the bottom it keeps trying; every third try it
-scrolls up a screen and back down to nudge Instagram's loader. It stops when
-ten tries in a row bring no new posts and no page growth, while Instagram's
-loading spinner is not showing. If Instagram shows a "try again later" dialog
-it stops with status `blocked` instead of pushing on.
+Each step jumps straight to the bottom of the page and goes again the moment
+Instagram adds the next batch (it checks ten times a second), collecting the
+new post links. When a jump brings nothing for 2 seconds and Instagram's
+loading spinner isn't showing, it scrolls up a screen to nudge the loader and
+tries once more; a second empty try means it's the bottom. So the end is
+confirmed in about 4 seconds. If Instagram shows a "try again later" dialog it
+stops with status `blocked` instead of pushing on.
+
+Instagram hands out saved posts about a dozen at a time, so no tool can show
+the very bottom without loading every batch first. This goes as fast as
+Instagram serves them.
 
 ## Notes and limits
 
@@ -121,15 +128,14 @@ it stops with status `blocked` instead of pushing on.
   minimized window or a fully covered window as hidden, and Instagram stops
   loading posts there. The script pauses (it doesn't give up) until the tab is
   visible again.
-- Tested in December 2026 on desktop Chrome for Windows: from the Instagram
-  home page, one run opened a 16-post Saved page and reached its end in about
-  25 seconds; on a large grid it loaded about 380 posts a minute. Instagram
-  changes its pages often; if it stops working, open an issue.
+- Tested in December 2026 on desktop Chrome for Windows. Instagram changes its
+  pages often; if it stops working, open an issue.
 - It needs desktop Instagram in a browser. It doesn't work in the phone app.
-- Big save lists (thousands of posts) can take a while. Use the default pace:
-  faster settings make "try again later" blocks more likely.
+- It runs at full speed by default. With thousands of saves, Instagram may say
+  "try again later"; the script then stops. Wait a while and click again, or
+  use a gentler pace: `window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800 }`.
 - Automated browsing may conflict with Instagram's terms of use. This only
-  reads your own saves at a human pace, but whether to run it is your call.
+  reads your own saves, but whether to run it is your call.
 
 ## License
 

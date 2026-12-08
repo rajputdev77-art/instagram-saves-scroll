@@ -24,14 +24,17 @@
  *   igSaves.csv()             everything as CSV text
  *   igSaves.download('csv')   save a file (also 'json')
  *
- * Optional settings, set BEFORE running:
- *   window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800, idleRounds: 10,
- *                              stallMinutes: 4, maxMinutes: 90, badge: true };
+ * Speed: it jumps straight to the bottom and goes again the moment Instagram
+ * delivers the next batch, so it runs as fast as Instagram serves pages.
+ * For a slower, human-like pace (gentler on very large lists), set before running:
+ *   window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800 };
+ * All settings: waitMs, endChecks, minDelayMs, maxDelayMs, stallMinutes,
+ * maxMinutes, badge (see the defaults below).
  */
 (() => {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const prev = window.igSaves;
   if (prev && prev.state && /^(running|navigating)$/.test(prev.state.status)) {
     if (prev.showBadge) prev.showBadge();
@@ -40,10 +43,10 @@
 
   const cfg = Object.assign(
     {
-      minDelayMs: 900, // shortest pause between scroll steps
-      maxDelayMs: 1800, // longest pause (random in between, to keep a human pace)
-      stepViewport: 0.9, // how far one step scrolls, as a share of the window height
-      idleRounds: 10, // steps at the bottom with nothing new before it calls it done
+      waitMs: 2000, // after each jump, how long to wait for the next batch before checking the end
+      endChecks: 2, // empty waits in a row (with a nudge between) that mean "this is the bottom"
+      minDelayMs: 0, // extra pause after each batch; 0 = full speed
+      maxDelayMs: 0, // with minDelayMs, a random pause in between (e.g. 900 and 1800)
       stallMinutes: 4, // give up if no new post shows up for this long
       maxMinutes: 90, // hard stop for one run (resume with igSaves.start())
       badge: true, // show the progress badge in the corner
@@ -69,7 +72,7 @@
   };
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const pause = () => cfg.minDelayMs + Math.random() * (cfg.maxDelayMs - cfg.minDelayMs);
+  const pause = () => cfg.minDelayMs + Math.random() * Math.max(0, cfg.maxDelayMs - cfg.minDelayMs);
   const page = () => document.scrollingElement || document.documentElement;
   const atBottom = () => {
     const el = page();
@@ -84,41 +87,51 @@
     while (Date.now() - t < ms) {
       const v = fn();
       if (v) return v;
-      await sleep(250);
+      await sleep(100);
     }
     return null;
   }
 
   // ---------- getting to the saved posts ----------
 
+  const isProfileLink = (a) => USER_LINK_RE.test(a.getAttribute('href') || '') && !!a.querySelector('img');
+
+  // Your own profile link sits in Instagram's menu, next to Explore / Reels / Messages.
+  // (Story bubbles and suggestions also link to profiles, so the menu is the only safe place.)
+  function myProfileLink() {
+    for (const sel of ['a[href="/explore/"]', 'a[href="/reels/"]', 'a[href="/direct/inbox/"]']) {
+      const start = document.querySelector(sel);
+      for (let el = start && start.parentElement, d = 0; el && el !== document.body && d < 15; el = el.parentElement, d++) {
+        const hit = [...el.querySelectorAll('a[href]')].find(isProfileLink);
+        if (hit) return hit;
+      }
+    }
+    return [...document.querySelectorAll('a[href]')].find((a) => isProfileLink(a) && /^profile$/i.test(a.innerText.trim())) || null;
+  }
+
   function myUsername() {
     const m = location.pathname.match(/^\/([A-Za-z0-9._]+)\/saved\//);
     if (m) return m[1];
-    const links = [...document.querySelectorAll('a[href]')].filter(
-      (a) => USER_LINK_RE.test(a.getAttribute('href') || '') && a.querySelector('img') && visible(a)
-    );
-    const byText = links.find((a) => /^profile$/i.test(a.innerText.trim()));
-    // The sidebar (left on desktop, bottom on narrow screens) holds your own profile picture.
-    const inNav = links.find((a) => {
-      const r = a.getBoundingClientRect();
-      return r.width < 300 && (r.left < 150 || r.top > window.innerHeight - 120);
-    });
-    const a = byText || inNav;
+    const a = myProfileLink();
     return a ? a.getAttribute('href').match(USER_LINK_RE)[1] : null;
   }
 
   // Clicking Instagram's own links changes pages without a reload, so this script keeps running.
-  async function follow(selector, isThere) {
-    const link = await waitFor(() => [...document.querySelectorAll(selector)].find(visible));
+  async function clickAndWait(link, isThere) {
     if (!link) return false;
     link.click();
     return !!(await waitFor(() => isThere(location.pathname)));
   }
 
+  async function follow(selector, isThere) {
+    const link = await waitFor(() => [...document.querySelectorAll(selector)].find(visible));
+    return clickAndWait(link, isThere);
+  }
+
   async function goToSaves(user) {
     const p = () => location.pathname;
     if (p() !== `/${user}/` && !p().startsWith(`/${user}/saved/`)) {
-      if (!(await follow(`a[href="/${user}/"]`, (x) => x === `/${user}/`))) return false;
+      if (!(await clickAndWait(myProfileLink(), (x) => x === `/${user}/`))) return false;
     }
     if (p() === `/${user}/`) {
       if (!(await follow(`a[href="/${user}/saved/"]`, (x) => x.startsWith(`/${user}/saved/`)))) return false;
@@ -155,6 +168,9 @@
     }
     return added;
   }
+
+  // Count of links in the grid: cheap enough to check ten times a second.
+  const linkCount = () => (document.querySelector('main') || document).getElementsByTagName('a').length;
 
   function loading() {
     return !!document.querySelector(
@@ -203,37 +219,35 @@
       }
       state.note = '';
 
-      const el = page();
-      const heightBefore = el.scrollHeight;
-      const topBefore = el.scrollTop;
-      window.scrollBy(0, Math.round(window.innerHeight * cfg.stepViewport));
+      const h0 = page().scrollHeight;
+      const a0 = linkCount();
+      window.scrollTo(0, h0); // jump straight to the bottom
       state.steps++;
-      await sleep(pause());
 
+      // Go again the moment Instagram adds the next batch.
+      const more = () => page().scrollHeight > h0 || linkCount() > a0;
+      let grew = !!(await waitFor(more, cfg.waitMs));
+      if (!grew && loading()) {
+        // A batch is still on its way: wait while the spinner shows.
+        await waitFor(() => more() || !loading(), 15000);
+        grew = more();
+      }
       const added = collect();
-      const grew = page().scrollHeight > heightBefore;
-      const moved = page().scrollTop !== topBefore;
       if (added) lastNewAt = Date.now();
 
-      if (added || grew) {
+      if (grew || added) {
         state.idle = 0;
-      } else if ((atBottom() || !moved) && !loading()) {
+        const extra = pause();
+        if (extra) await sleep(extra);
+      } else {
         state.idle++;
-        if (state.idle % 3 === 0) {
-          // Nudge: step back up and down again so Instagram notices the bottom.
-          window.scrollBy(0, -window.innerHeight);
-          await sleep(500);
-          window.scrollTo(0, page().scrollHeight);
-          await sleep(pause());
-          if (collect()) {
-            state.idle = 0;
-            lastNewAt = Date.now();
-          }
-        }
+        // Nudge: step up a screen so the next jump makes Instagram look again.
+        window.scrollBy(0, -window.innerHeight);
+        await sleep(150);
       }
       renderBadge();
 
-      if (state.idle >= cfg.idleRounds) return finish('done', 'reached the bottom of the saved posts');
+      if (state.idle >= cfg.endChecks) return finish('done', 'reached the bottom of the saved posts');
       if (Date.now() - lastNewAt > cfg.stallMinutes * 60000) {
         return finish('done', `no new posts for ${cfg.stallMinutes} minutes; treated as the bottom`);
       }

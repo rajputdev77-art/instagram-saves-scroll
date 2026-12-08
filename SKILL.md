@@ -9,7 +9,8 @@ Instagram's Saved grid loads about a dozen posts at a time as you scroll, so
 reaching the oldest saves by hand takes a long time. This skill injects
 `scripts/scroll-saves.js` into the signed-in Instagram tab. From any
 instagram.com page, the script follows Instagram's own Profile > Saved >
-All posts links, scrolls at a human pace until nothing new loads, records
+All posts links, jumps to the bottom as fast as Instagram loads each batch
+until nothing new comes, records
 every saved post on the way, and leaves the page at the very bottom. A badge
 at the top of the page shows progress to the user.
 
@@ -46,7 +47,7 @@ browser tools can do.
    To change the pace, run `window.IG_SAVES_CONFIG = {...}` first (see the
    header of the script); the defaults are safe.
 
-3. **Poll until it finishes.** Every 15 to 30 seconds (use the browser's wait
+3. **Poll until it finishes.** Every 3 to 5 seconds (use the browser's wait
    action between checks), run:
 
    ```js
@@ -106,9 +107,10 @@ offer the matching links rather than claiming an exact match.
 
 ## Good manners with Instagram
 
-- Keep the default pace. Faster settings make "try again later" blocks more likely.
-- Run it once per session, not in a loop. Very large save lists (several
-  thousand) can take 20 to 60 minutes; the default hard stop is 90 minutes per
+- It runs at full speed by default; the user wants it fast. If Instagram blocks
+  it (`blocked`), suggest waiting and retrying, or a gentler pace with
+  `window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800 }`.
+- Run it once per session, not in a loop. The default hard stop is 90 minutes per
   run, and `igSaves.start()` picks up where it stopped.
 - Automated browsing may conflict with Instagram's terms; this script only
-  reads the user's own saves at a human pace, but the user decides whether to run it.
+  reads the user's own saves, but the user decides whether to run it.
