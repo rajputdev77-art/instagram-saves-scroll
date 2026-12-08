@@ -1,5 +1,5 @@
 /*
- * Instagram Saves Scroller v1.1.0
+ * Instagram Saves Scroller v1.2.1
  * https://github.com/rajputdev77-art/instagram-saves-scroll
  *
  * One click: opens your Instagram "Saved" posts and scrolls them to the very
@@ -34,7 +34,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
   const prev = window.igSaves;
   if (prev && prev.state && /^(running|navigating)$/.test(prev.state.status)) {
     if (prev.showBadge) prev.showBadge();
@@ -90,6 +90,21 @@
       await sleep(100);
     }
     return null;
+  }
+
+  // Like waitFor, but only counts time the page was responsive: when Instagram's
+  // own code freezes the page for seconds, that time doesn't use up the wait.
+  async function waitResponsive(fn, ms) {
+    let waited = 0;
+    let last = Date.now();
+    while (waited < ms) {
+      if (fn()) return true;
+      await sleep(100);
+      const now = Date.now();
+      waited += Math.min(now - last, 250);
+      last = now;
+    }
+    return !!fn();
   }
 
   // ---------- getting to the saved posts ----------
@@ -226,10 +241,10 @@
 
       // Go again the moment Instagram adds the next batch.
       const more = () => page().scrollHeight > h0 || linkCount() > a0;
-      let grew = !!(await waitFor(more, cfg.waitMs));
+      let grew = await waitResponsive(more, cfg.waitMs);
       if (!grew && loading()) {
         // A batch is still on its way: wait while the spinner shows.
-        await waitFor(() => more() || !loading(), 15000);
+        await waitResponsive(() => more() || !loading(), 15000);
         grew = more();
       }
       const added = collect();
