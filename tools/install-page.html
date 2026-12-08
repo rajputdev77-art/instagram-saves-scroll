@@ -5,23 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instagram saves: to the bottom in one click</title>
 <style>
-  :root { --ink: #16181d; --muted: #5b606b; --line: #e3e5ea; --bg: #f7f7f9; --accent: #c13584; }
+  :root { --ink: #16181d; --muted: #5b606b; --line: #e3e5ea; --bg: #f7f7f9; --accent: #c13584; --fast: #e1306c; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 56px 24px 72px; }
+  main { max-width: 700px; margin: 0 auto; padding: 56px 24px 72px; }
   h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
-  .lead { color: var(--muted); margin: 0 0 36px; font-size: 17px; }
-  .drag { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 36px; }
+  .lead { color: var(--muted); margin: 0 0 32px; font-size: 17px; }
+  .card { padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 1px 9px; margin-left: 6px; vertical-align: 2px; }
   .bm { display: inline-block; padding: 12px 20px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; cursor: grab; box-shadow: 0 2px 0 rgba(0,0,0,.15); }
+  .bm.fast { background: var(--fast); }
   .bm:active { cursor: grabbing; }
-  .drag p { margin: 0; color: var(--muted); font-size: 15px; }
-  #hint { color: var(--accent); font-weight: 600; min-height: 1.6em; }
-  h2 { font-size: 19px; margin: 36px 0 10px; }
+  #hint { color: var(--accent); font-weight: 600; min-height: 1.6em; margin: 0 0 8px; }
+  h2.sec { font-size: 19px; margin: 36px 0 10px; }
   ol, ul { padding-left: 22px; margin: 0; }
   li { margin: 6px 0; }
   kbd { font: 13px ui-monospace, Consolas, monospace; background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
-  textarea { width: 100%; height: 90px; font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; }
-  button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; margin-top: 8px; }
+  textarea { width: 100%; height: 80px; font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; }
+  button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; margin: 8px 0 16px; }
   footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
   a { color: var(--accent); }
 </style>
@@ -29,57 +32,70 @@
 <body>
 <main>
   <h1>Instagram saves: to the bottom in one click</h1>
-  <p class="lead">A bookmark button that opens your Instagram Saved posts and scrolls all the way to your oldest save, with a counter in the corner. It only reads the page: nothing is liked, unsaved or sent anywhere.</p>
+  <p class="lead">Two bookmark buttons for your Instagram Saved posts. Drag either one (or both) onto your bookmarks bar, then click it on instagram.com. They only read: nothing is liked, unsaved or sent anywhere.</p>
+  <p id="hint"></p>
 
-  <div class="drag">
-    <a class="bm" id="bm" href="{{BOOKMARKLET}}" title="Drag me to your bookmarks bar">&#11015; IG Saves</a>
-    <div>
-      <p><strong>Drag this button onto your bookmarks bar.</strong></p>
-      <p id="hint"></p>
-    </div>
+  <div class="card">
+    <h2>IG Saves List <span class="tag">fastest</span></h2>
+    <p>Reads your whole saved list straight from Instagram without scrolling the page, then shows your <strong>oldest saves first</strong>, with links and a CSV download. Stays at about 8 saves a second however long your list is: 11,000 saves took 24 minutes.</p>
+    <a class="bm fast" href="{{BOOKMARKLET_LIST}}" title="Drag me to your bookmarks bar">&#9889; IG Saves List</a>
   </div>
 
-  <h2>Set it up once</h2>
+  <div class="card">
+    <h2>IG Saves</h2>
+    <p>Opens your Saved page and scrolls the real Instagram grid down to the bottom. Fine for short lists. Past about 1,500 saves Instagram's own page gets slow, and on a list of 11,283 it stopped loading at 1,890; use IG Saves List for long lists.</p>
+    <a class="bm" href="{{BOOKMARKLET}}" title="Drag me to your bookmarks bar">&#11015; IG Saves</a>
+  </div>
+
+  <h2 class="sec">Set it up once</h2>
   <ol>
     <li>Show the bookmarks bar: <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> (on a Mac, <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>).</li>
-    <li>Drag the pink <strong>IG Saves</strong> button above onto the bar.</li>
+    <li>Drag a pink button above onto the bar.</li>
   </ol>
 
-  <h2>Use it</h2>
+  <h2 class="sec">Use it</h2>
   <ol>
-    <li>Open <a href="https://www.instagram.com/" rel="noopener">instagram.com</a> on your computer, signed in.</li>
-    <li>Click <strong>IG Saves</strong> in the bookmarks bar. It opens your saved posts and starts scrolling.</li>
-    <li>Keep the tab in front until the corner badge says <em>Reached the bottom</em>. Then click <strong>Download list</strong> if you want every saved post as a spreadsheet.</li>
+    <li>Open <a href="https://www.instagram.com/" rel="noopener">instagram.com</a> on your computer, signed in. Any page will do.</li>
+    <li>Click the button in your bookmarks bar. A badge at the top of the page shows the count.</li>
+    <li><strong>IG Saves List:</strong> when it finishes, a panel opens with your oldest saves (#1 is the very first thing you saved). Click any of them to open it, or <strong>Download list</strong> for all of them.<br>
+        <strong>IG Saves:</strong> keep the tab in front until the badge says <em>Reached the bottom</em>.</li>
   </ol>
 
-  <h2>Good to know</h2>
+  <h2 class="sec">Good to know</h2>
   <ul>
-    <li>Already inside a saved collection? It scrolls that collection instead.</li>
-    <li>If a click only opens your saved page, click the button once more.</li>
-    <li>Instagram only loads posts in a visible tab. If you switch tabs or minimise the window, it pauses and carries on when you come back.</li>
-    <li>It goes as fast as Instagram loads your saves, about 20 at a time (around 10 a second). Past about 1,500 saves Instagram's own page gets slow, so very long lists take longer; the Stop button ends it early. If Instagram asks you to slow down, it stops; click again later.</li>
+    <li>Instagram sends saved posts about 20 at a time and takes 1 to 3 seconds per batch, so a list of 2,000 takes about 4 minutes and 10,000 about 20. Nothing can be faster than Instagram's own answers.</li>
+    <li>If Instagram asks you to slow down, both buttons stop; click again later and use <strong>Resume</strong>.</li>
+    <li>IG Saves List covers all saved posts. To go through one collection, open it and use IG Saves.</li>
     <li>Tested in desktop Chrome. It doesn't work in the Instagram phone app.</li>
   </ul>
 
-  <h2>Can't drag? Make the bookmark by hand</h2>
-  <p>Create a new bookmark, name it <strong>IG Saves</strong>, and paste this as its URL:</p>
-  <textarea id="code" readonly>{{BOOKMARKLET}}</textarea>
-  <button type="button" id="copy">Copy</button>
+  <h2 class="sec">Can't drag? Make the bookmark by hand</h2>
+  <p>Create a new bookmark, name it, and paste one of these as its URL.</p>
+  <p><strong>IG Saves List</strong></p>
+  <textarea id="code-list" readonly>{{BOOKMARKLET_LIST}}</textarea>
+  <button type="button" data-copy="code-list">Copy</button>
+  <p><strong>IG Saves</strong></p>
+  <textarea id="code-scroll" readonly>{{BOOKMARKLET}}</textarea>
+  <button type="button" data-copy="code-scroll">Copy</button>
 
-  <footer>Version {{VERSION}} &middot; open source on <a href="https://github.com/rajputdev77-art/instagram-saves-scroll">GitHub</a> &middot; also works as a Claude skill.</footer>
+  <footer>IG Saves List v{{LIST_VERSION}} &middot; IG Saves v{{VERSION}} &middot; open source on <a href="https://github.com/rajputdev77-art/instagram-saves-scroll">GitHub</a> &middot; also works as a Claude skill.</footer>
 </main>
 <script>
-  document.getElementById('bm').addEventListener('click', function (e) {
-    e.preventDefault();
-    document.getElementById('hint').textContent = 'Drag it to the bookmarks bar, then click it while you are on instagram.com.';
+  document.querySelectorAll('.bm').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      document.getElementById('hint').textContent = 'Drag the button to your bookmarks bar, then click it while you are on instagram.com.';
+    });
   });
-  document.getElementById('copy').addEventListener('click', function () {
-    var t = document.getElementById('code');
-    t.select();
-    navigator.clipboard.writeText(t.value).then(
-      function () { document.getElementById('copy').textContent = 'Copied'; },
-      function () { document.execCommand('copy'); document.getElementById('copy').textContent = 'Copied'; }
-    );
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = document.getElementById(b.getAttribute('data-copy'));
+      t.select();
+      navigator.clipboard.writeText(t.value).then(
+        function () { b.textContent = 'Copied'; },
+        function () { document.execCommand('copy'); b.textContent = 'Copied'; }
+      );
+    });
   });
 </script>
 </body>

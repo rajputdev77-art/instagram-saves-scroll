@@ -1,29 +1,36 @@
 ---
 name: instagram-saves-scroll
-description: Scrolls an Instagram "Saved" page (All posts or one collection) all the way to the bottom in the user's signed-in browser, so every saved post is loaded, and can export the full list of saved post links. Also gives the user a one-click bookmark button that does the same. Use when the user asks to scroll to the bottom or end of their Instagram saves or saved posts, load all their saved posts or reels, reach their oldest saves, count or list or export their saves, find something they saved long ago, or wants a one-click way to do any of that.
+description: Gets to the bottom of the user's Instagram "Saved" posts in their signed-in browser. Fast list mode reads the whole saved list straight from Instagram (thousands of saves in minutes) and shows the oldest saves first; scroll mode scrolls the Saved grid itself (All posts or one collection) to the bottom. Both can export every saved post link, and the user can get one-click bookmark buttons for both. Use when the user asks to scroll to the bottom or end of their Instagram saves or saved posts, load all their saved posts or reels, reach their oldest saves, count or list or export their saves, find something they saved long ago, or wants a one-click way to do any of that.
 ---
 
-# Instagram saves: scroll to the bottom
+# Instagram saves: get to the bottom
 
 Instagram's Saved grid loads about a dozen posts at a time as you scroll, so
-reaching the oldest saves by hand takes a long time. This skill injects
-`scripts/scroll-saves.js` into the signed-in Instagram tab. From any
-instagram.com page, the script follows Instagram's own Profile > Saved >
-All posts links, jumps to the bottom as fast as Instagram loads each batch
-until nothing new comes, records
-every saved post on the way, and leaves the page at the very bottom. A badge
-at the top of the page shows progress to the user.
+reaching the oldest saves by hand takes a long time. This skill has two scripts
+you inject into the signed-in Instagram tab:
 
-It only reads. It never likes, comments, unsaves or opens a post.
+| | `scripts/saves-list.js` (fast list) | `scripts/scroll-saves.js` (scroll) |
+|---|---|---|
+| How | asks Instagram for the saved list page by page, the same data its Saved page loads, without drawing the grid | follows Profile > Saved > All posts and scrolls the real grid to the bottom |
+| Speed | about 8 saves a second, steady however long the list is (11,283 in 24 minutes) | about 10 a second at first, then much slower past about 1,500 saves |
+| Long lists | reads to the true end (tested on 11,283 saves) | Instagram's grid can stop loading before the true end on very long lists (it stopped at 1,890 on that same account) |
+| Covers | all saved posts (not one collection) | All posts, or the collection page it's started on |
+| Shows | a panel of the oldest saves first, with links and thumbnails | the grid itself, left at the bottom |
+
+**Use fast list by default**: for reaching the oldest saves, counting, listing,
+exporting or finding something. Use scroll mode when the user wants
+Instagram's own grid scrolled down, or one collection.
+
+Both only read. They never like, comment, unsave or open a post.
 
 ## One click, without Claude
 
-If the user wants a button of their own, send them to the install page:
+If the user wants buttons of their own, send them to the install page:
 https://rajputdev77-art.github.io/instagram-saves-scroll/ . They drag the
-**IG Saves** button to the bookmarks bar once, then click it on instagram.com.
-You can open that page in their browser for them, but they have to do the
-drag themselves: dragging a link onto the bookmarks bar is outside what the
-browser tools can do.
+**IG Saves List** (fast) and/or **IG Saves** (scroll) button to the bookmarks
+bar once, then click it on instagram.com. You can open that page for them, but
+they have to do the drag themselves: dragging a link onto the bookmarks bar is
+outside what the browser tools can do.
 
 ## What you need
 
@@ -32,90 +39,105 @@ browser tools can do.
 - The user signed in to Instagram in that browser. Never type their password.
   If the page shows a login form, ask them to sign in themselves, then continue.
 
-## Steps
+## Fast list mode (default)
 
 1. **Open Instagram in a new tab** (`https://www.instagram.com/`) and confirm
-   the user is signed in (no password field). Wait about 3 seconds.
-   For one collection instead of all saves, open
-   `https://www.instagram.com/<username>/saved/` and then that collection's
-   page (`/<username>/saved/<name>/<id>/`) first.
+   the user is signed in (no password field). Any instagram.com page works.
 
-2. **Inject the script.** Read `scripts/scroll-saves.js` from this skill's
-   folder and pass its full text, unchanged, to the JavaScript tool. It returns
-   `{status: 'navigating'}` at once and keeps going in the background: it
-   finds the username from the sidebar, opens All posts, and starts scrolling.
-   To change the pace, run `window.IG_SAVES_CONFIG = {...}` first (see the
-   header of the script); the defaults are safe.
+2. **Inject the script.** Read `scripts/saves-list.js` from this skill's folder
+   and pass its full text, unchanged, to the JavaScript tool. It returns its
+   status at once and keeps reading in the background. A badge at the top of
+   the page shows the count. Settings, if needed, go in
+   `window.IG_SAVES_LIST_CONFIG = {...}` before injecting (see the script's
+   header; the defaults are fine).
 
-3. **Poll until it finishes.** Every 3 to 5 seconds (use the browser's wait
-   action between checks), run:
+3. **Poll** with `igSavesList.status()`: `status`, `found`, `pages`, `more`,
+   `seconds`. Expect about 8 saves a second, so a list of 10,000 takes about
+   20 minutes. Poll every 10 seconds at first, then every minute or two
+   (batch waits between checks), and give the user a progress line now and
+   then. Don't navigate the tab while it runs.
+
+4. **Read the result** when `status` is no longer `running`:
+
+   | status | meaning | what to do |
+   |---|---|---|
+   | `done` | read the whole list (Instagram said there's no more) | report the count and time; the oldest-saves panel is open on the page |
+   | `blocked` | Instagram answered "try again later" or HTTP 429 | stop; tell the user to wait (an hour or more). `igSavesList.start()` later continues from where it stopped, in the same tab |
+   | `stopped` | `igSavesList.stop()` or the page limit | `igSavesList.start()` continues |
+   | `error` | not signed in, or repeated network failures | report `reason`; if not signed in, ask the user to sign in |
+
+5. **Show the oldest saves.** The panel lists them oldest first (#1 is the
+   very bottom of the Saved list) with links. Take a screenshot so the user
+   sees it. `igSavesList.show()` opens it again.
+
+6. **Export, if the user wants the list.** Pull it in pages of 300 and write
+   it to a local file (default `instagram-saves-YYYY-MM-DD.tsv` in the current
+   working folder, header `n	url	type	owner	posted	caption`):
 
    ```js
-   igSaves.status()
+   igSavesList.tsv(0, 300)    // then igSavesList.tsv(300, 300), ... until it returns ""
    ```
 
-   Give the user a short progress line now and then (found so far, minutes).
-   Expect about 10 saves a second at first. Past about 1,500 saves Instagram's
-   own page slows down a lot (its redraws block the page for seconds, and the
-   JavaScript tool may time out); that is not a script fault. Poll less often
-   then (every 30 to 60 seconds), and tell the user the count and that the
-   badge's Stop button ends it early.
-   While it runs:
-   - Don't navigate the tab, open posts, or switch it to the background:
+   `n` 1 is the most recently saved, so the last rows are the oldest. `posted`
+   is when the post was published (Instagram doesn't give the save date).
+   `caption` is cut to 300 characters. Use your file-writing tool, not the
+   badge's Download button. The list is the user's private data: keep it local
+   and don't publish or send it anywhere unless they ask.
+
+7. **Close the tab** you opened, unless the user wants to keep looking.
+
+## Scroll mode
+
+1. **Open Instagram in a new tab** as above. For one collection instead of all
+   saves, open `https://www.instagram.com/<username>/saved/` and then that
+   collection's page (`/<username>/saved/<name>/<id>/`) first.
+
+2. **Inject** `scripts/scroll-saves.js` the same way. It returns
+   `{status: 'navigating'}`, finds the username from the sidebar, opens All
+   posts, and starts scrolling. Settings go in `window.IG_SAVES_CONFIG`.
+
+3. **Poll** `igSaves.status()` every 3 to 5 seconds. Past about 1,500 saves
+   Instagram's own page slows down a lot (its redraws block the page for
+   seconds, and the JavaScript tool may time out); that is not a script fault.
+   Poll less often then (every 30 to 60 seconds). While it runs:
+   - Don't navigate the tab, open posts, or put it in the background:
      Instagram only loads more posts in a visible tab. Chrome also counts a
-     minimized window, or one fully covered by other windows, as hidden. If
-     `tabHidden` is true or `note` says paused, the script waits instead of
-     stopping; ask the user to bring the browser window to the front.
-   - The script scrolls the page itself. Don't send scroll actions of your own.
+     minimized or fully covered window as hidden. If `tabHidden` is true or
+     `note` says paused, ask the user to bring the browser window to the front.
+   - Don't send scroll actions of your own.
    - If `status` stays `navigating` for more than 20 seconds, or the tab
      reloaded onto the saved page (then `igSaves` is undefined), inject the
      script once more on that page.
 
-4. **Read the result** when `status` is no longer `running` or `navigating`:
+4. **Read the result**: `done` (no more posts after repeated tries; the page is
+   at the bottom), `blocked`, `stopped` (`igSaves.start()` continues on the
+   same page) or `error` (report `reason`; if no username was found, ask the
+   user for it and open `/<username>/saved/all-posts/` yourself). On a very
+   long list, `done` can come early because Instagram's grid stops loading;
+   if the count looks low, offer fast list mode.
 
-   | status | meaning | what to do |
-   |---|---|---|
-   | `done` | reached the bottom (nothing new after repeated tries) | report the count; the page is at the bottom |
-   | `blocked` | Instagram showed a "try again later" style dialog | stop; tell the user to wait (an hour or more) and run it again later. Re-running on the same page keeps what was collected |
-   | `stopped` | time limit, `igSaves.stop()`, or the page changed | `igSaves.start()` continues if still on the same page |
-   | `error` | the script hit an exception, or no username was found | report `reason`; if no username, ask the user for it and open `/<username>/saved/all-posts/` yourself, then inject again |
-
-   Take a screenshot of the bottom of the grid so the user sees their oldest saves.
-
-5. **Export, if the user wants the list.** Pull it in pages of 300 and write it
-   to a local file (default name `instagram-saves-YYYY-MM-DD.tsv` in the
-   current working folder, with the header `n	url	type	alt`):
-
-   ```js
-   igSaves.tsv(0, 300)    // then igSaves.tsv(300, 300), ... until it returns ""
-   ```
-
-   `n` is the order on the page (1 = most recently saved), `type` is post,
-   reel, carousel or video, and `alt` is Instagram's image description, which
-   is handy for searching. Use your file-writing tool, not the badge's
-   Download button. The list is the user's private data: keep it local and
-   don't publish or send it anywhere unless they ask.
-
-6. **Close the tab** you opened, unless the user wants to keep looking at it.
+5. **Export** with `igSaves.tsv(0, 300)` and so on; columns `n url type alt`,
+   where `alt` is Instagram's image description.
 
 ## Finding something in the saves
 
-After step 5, search the file (or `igSaves.items(0, 100000)` in the page) for
-words in `alt`. Alt text is generated by Instagram and is often vague, so
+Export first, then search the file. In fast list mode search `caption` and
+`owner`; in scroll mode, `alt`. Captions and alt text are often vague, so
 offer the matching links rather than claiming an exact match.
 
-## Changing the script
+## Changing the scripts
 
-`dist/bookmarklet.txt` and `docs/index.html` (the install page) are built from
-`scripts/scroll-saves.js`. After editing the script, run
-`node tools/build-bookmarklet.js` and commit all three.
+`dist/bookmarklet.txt`, `dist/bookmarklet-list.txt` and `docs/index.html` (the
+install page, from `tools/install-page.html`) are built from the two scripts.
+After editing, run `node tools/build-bookmarklet.js` and commit the results.
 
 ## Good manners with Instagram
 
-- It runs at full speed by default; the user wants it fast. If Instagram blocks
-  it (`blocked`), suggest waiting and retrying, or a gentler pace with
-  `window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800 }`.
-- Run it once per session, not in a loop. The default hard stop is 90 minutes per
-  run, and `igSaves.start()` picks up where it stopped.
-- Automated browsing may conflict with Instagram's terms; this script only
-  reads the user's own saves, but the user decides whether to run it.
+- Both run at full speed by default; the user wants it fast. Fast list mode
+  makes one request per 21 or so saves, one after another, never in parallel.
+  If Instagram blocks it (`blocked`), suggest waiting and retrying later, or a
+  pause between pages: `window.IG_SAVES_LIST_CONFIG = { delayMs: 1500 }`
+  (scroll mode: `window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800 }`).
+- Run it once per session, not in a loop.
+- Automated browsing may conflict with Instagram's terms; these scripts only
+  read the user's own saves, but the user decides whether to run them.
