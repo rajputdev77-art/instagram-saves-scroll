@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagram saves: to the bottom in one click</title>
+<style>
+  :root { --ink: #16181d; --muted: #5b606b; --line: #e3e5ea; --bg: #f7f7f9; --accent: #c13584; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 56px 24px 72px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 36px; font-size: 17px; }
+  .drag { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 36px; }
+  .bm { display: inline-block; padding: 12px 20px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; cursor: grab; box-shadow: 0 2px 0 rgba(0,0,0,.15); }
+  .bm:active { cursor: grabbing; }
+  .drag p { margin: 0; color: var(--muted); font-size: 15px; }
+  #hint { color: var(--accent); font-weight: 600; min-height: 1.6em; }
+  h2 { font-size: 19px; margin: 36px 0 10px; }
+  ol, ul { padding-left: 22px; margin: 0; }
+  li { margin: 6px 0; }
+  kbd { font: 13px ui-monospace, Consolas, monospace; background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
+  textarea { width: 100%; height: 90px; font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; }
+  button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; margin-top: 8px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Instagram saves: to the bottom in one click</h1>
+  <p class="lead">A bookmark button that opens your Instagram Saved posts and scrolls all the way to your oldest save, with a counter in the corner. It only reads the page: nothing is liked, unsaved or sent anywhere.</p>
+
+  <div class="drag">
+    <a class="bm" id="bm" href="{{BOOKMARKLET}}" title="Drag me to your bookmarks bar">&#11015; IG Saves</a>
+    <div>
+      <p><strong>Drag this button onto your bookmarks bar.</strong></p>
+      <p id="hint"></p>
+    </div>
+  </div>
+
+  <h2>Set it up once</h2>
+  <ol>
+    <li>Show the bookmarks bar: <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> (on a Mac, <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>).</li>
+    <li>Drag the pink <strong>IG Saves</strong> button above onto the bar.</li>
+  </ol>
+
+  <h2>Use it</h2>
+  <ol>
+    <li>Open <a href="https://www.instagram.com/" rel="noopener">instagram.com</a> on your computer, signed in.</li>
+    <li>Click <strong>IG Saves</strong> in the bookmarks bar. It opens your saved posts and starts scrolling.</li>
+    <li>Keep the tab in front until the corner badge says <em>Reached the bottom</em>. Then click <strong>Download list</strong> if you want every saved post as a spreadsheet.</li>
+  </ol>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Already inside a saved collection? It scrolls that collection instead.</li>
+    <li>If a click only opens your saved page, click the button once more.</li>
+    <li>Instagram only loads posts in a visible tab. If you switch tabs or minimise the window, it pauses and carries on when you come back.</li>
+    <li>Thousands of saves can take a while; it scrolls at a normal human pace so Instagram doesn't block you. If Instagram asks you to slow down, it stops; try again later.</li>
+    <li>Tested in desktop Chrome. It doesn't work in the Instagram phone app.</li>
+  </ul>
+
+  <h2>Can't drag? Make the bookmark by hand</h2>
+  <p>Create a new bookmark, name it <strong>IG Saves</strong>, and paste this as its URL:</p>
+  <textarea id="code" readonly>{{BOOKMARKLET}}</textarea>
+  <button type="button" id="copy">Copy</button>
+
+  <footer>Version {{VERSION}} &middot; open source on <a href="https://github.com/rajputdev77-art/instagram-saves-scroll">GitHub</a> &middot; also works as a Claude skill.</footer>
+</main>
+<script>
+  document.getElementById('bm').addEventListener('click', function (e) {
+    e.preventDefault();
+    document.getElementById('hint').textContent = 'Drag it to the bookmarks bar, then click it while you are on instagram.com.';
+  });
+  document.getElementById('copy').addEventListener('click', function () {
+    var t = document.getElementById('code');
+    t.select();
+    navigator.clipboard.writeText(t.value).then(
+      function () { document.getElementById('copy').textContent = 'Copied'; },
+      function () { document.execCommand('copy'); document.getElementById('copy').textContent = 'Copied'; }
+    );
+  });
+</script>
+</body>
+</html>

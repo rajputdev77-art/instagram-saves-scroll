@@ -1,17 +1,28 @@
 ---
 name: instagram-saves-scroll
-description: Scrolls an Instagram "Saved" page (All posts or one collection) all the way to the bottom in the user's signed-in browser, so every saved post is loaded, and can export the full list of saved post links. Use when the user asks to scroll to the bottom or end of their Instagram saves or saved posts, load all their saved posts or reels, reach their oldest saves, count or list or export their saves, or find something they saved long ago.
+description: Scrolls an Instagram "Saved" page (All posts or one collection) all the way to the bottom in the user's signed-in browser, so every saved post is loaded, and can export the full list of saved post links. Also gives the user a one-click bookmark button that does the same. Use when the user asks to scroll to the bottom or end of their Instagram saves or saved posts, load all their saved posts or reels, reach their oldest saves, count or list or export their saves, find something they saved long ago, or wants a one-click way to do any of that.
 ---
 
 # Instagram saves: scroll to the bottom
 
 Instagram's Saved grid loads about a dozen posts at a time as you scroll, so
 reaching the oldest saves by hand takes a long time. This skill injects
-`scripts/scroll-saves.js` into the signed-in Instagram tab. The script scrolls
-at a human pace until nothing new loads, records every saved post on the way,
-and leaves the page at the very bottom.
+`scripts/scroll-saves.js` into the signed-in Instagram tab. From any
+instagram.com page, the script follows Instagram's own Profile > Saved >
+All posts links, scrolls at a human pace until nothing new loads, records
+every saved post on the way, and leaves the page at the very bottom. A badge
+at the top of the page shows progress to the user.
 
-It is read-only. It never clicks, likes, comments, unsaves or opens a post.
+It only reads. It never likes, comments, unsaves or opens a post.
+
+## One click, without Claude
+
+If the user wants a button of their own, send them to the install page:
+https://rajputdev77-art.github.io/instagram-saves-scroll/ . They drag the
+**IG Saves** button to the bookmarks bar once, then click it on instagram.com.
+You can open that page in their browser for them, but they have to do the
+drag themselves: dragging a link onto the bookmarks bar is outside what the
+browser tools can do.
 
 ## What you need
 
@@ -22,34 +33,20 @@ It is read-only. It never clicks, likes, comments, unsaves or opens a post.
 
 ## Steps
 
-1. **Open Instagram in a new tab** and confirm the user is signed in
-   (no password field on `https://www.instagram.com/`).
+1. **Open Instagram in a new tab** (`https://www.instagram.com/`) and confirm
+   the user is signed in (no password field). Wait about 3 seconds.
+   For one collection instead of all saves, open
+   `https://www.instagram.com/<username>/saved/` and then that collection's
+   page (`/<username>/saved/<name>/<id>/`) first.
 
-2. **Find their username** if you don't already know it. Run this on the home
-   page; it returns the sidebar's "Profile" link:
-
-   ```js
-   [...document.querySelectorAll('a[href]')].find(a => /^profile$/i.test(a.innerText.trim()))?.getAttribute('href')
-     || [...document.querySelectorAll('nav a[href], a[href]')].find(a => a.querySelector('img[alt*="profile picture" i]'))?.getAttribute('href')
-   ```
-
-   The second fallback may return another account's link (from stories), so
-   if the first part returns nothing, confirm the username with the user.
-
-3. **Open the saved page:**
-   - all saves: `https://www.instagram.com/<username>/saved/all-posts/`
-   - one collection: open `https://www.instagram.com/<username>/saved/`,
-     and use the collection's link (`/<username>/saved/<name>/<id>/`).
-
-   Wait about 3 seconds for the first posts to load.
-
-4. **Inject the script.** Read `scripts/scroll-saves.js` from this skill's
+2. **Inject the script.** Read `scripts/scroll-saves.js` from this skill's
    folder and pass its full text, unchanged, to the JavaScript tool. It returns
-   a status object immediately and keeps scrolling in the background.
+   `{status: 'navigating'}` at once and keeps going in the background: it
+   finds the username from the sidebar, opens All posts, and starts scrolling.
    To change the pace, run `window.IG_SAVES_CONFIG = {...}` first (see the
    header of the script); the defaults are safe.
 
-5. **Poll until it finishes.** Every 15 to 30 seconds (use the browser's wait
+3. **Poll until it finishes.** Every 15 to 30 seconds (use the browser's wait
    action between checks), run:
 
    ```js
@@ -64,19 +61,22 @@ It is read-only. It never clicks, likes, comments, unsaves or opens a post.
      `tabHidden` is true or `note` says paused, the script waits instead of
      stopping; ask the user to bring the browser window to the front.
    - The script scrolls the page itself. Don't send scroll actions of your own.
+   - If `status` stays `navigating` for more than 20 seconds, or the tab
+     reloaded onto the saved page (then `igSaves` is undefined), inject the
+     script once more on that page.
 
-6. **Read the result** when `status` is no longer `running`:
+4. **Read the result** when `status` is no longer `running` or `navigating`:
 
    | status | meaning | what to do |
    |---|---|---|
    | `done` | reached the bottom (nothing new after repeated tries) | report the count; the page is at the bottom |
    | `blocked` | Instagram showed a "try again later" style dialog | stop; tell the user to wait (an hour or more) and run it again later. Re-running on the same page keeps what was collected |
    | `stopped` | time limit, `igSaves.stop()`, or the page changed | `igSaves.start()` continues if still on the same page |
-   | `error` | the script hit an exception | report `reason` |
+   | `error` | the script hit an exception, or no username was found | report `reason`; if no username, ask the user for it and open `/<username>/saved/all-posts/` yourself, then inject again |
 
    Take a screenshot of the bottom of the grid so the user sees their oldest saves.
 
-7. **Export, if the user wants the list.** Pull it in pages of 300 and write it
+5. **Export, if the user wants the list.** Pull it in pages of 300 and write it
    to a local file (default name `instagram-saves-YYYY-MM-DD.tsv` in the
    current working folder, with the header `n	url	type	alt`):
 
@@ -86,17 +86,23 @@ It is read-only. It never clicks, likes, comments, unsaves or opens a post.
 
    `n` is the order on the page (1 = most recently saved), `type` is post,
    reel, carousel or video, and `alt` is Instagram's image description, which
-   is handy for searching. Use your file-writing tool, not a browser download.
-   The list is the user's private data: keep it local and don't publish or
-   send it anywhere unless they ask.
+   is handy for searching. Use your file-writing tool, not the badge's
+   Download button. The list is the user's private data: keep it local and
+   don't publish or send it anywhere unless they ask.
 
-8. **Close the tab** you opened, unless the user wants to keep looking at it.
+6. **Close the tab** you opened, unless the user wants to keep looking at it.
 
 ## Finding something in the saves
 
-After step 7, search the file (or `igSaves.items(0, 100000)` in the page) for
+After step 5, search the file (or `igSaves.items(0, 100000)` in the page) for
 words in `alt`. Alt text is generated by Instagram and is often vague, so
 offer the matching links rather than claiming an exact match.
+
+## Changing the script
+
+`dist/bookmarklet.txt` and `docs/index.html` (the install page) are built from
+`scripts/scroll-saves.js`. After editing the script, run
+`node tools/build-bookmarklet.js` and commit all three.
 
 ## Good manners with Instagram
 

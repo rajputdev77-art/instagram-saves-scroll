@@ -1,17 +1,21 @@
 /*
- * Instagram Saves Scroller v1.0.0
+ * Instagram Saves Scroller v1.1.0
  * https://github.com/rajputdev77-art/instagram-saves-scroll
  *
- * Scrolls an Instagram "Saved" page (All posts, or one collection) to the very
+ * One click: opens your Instagram "Saved" posts and scrolls them to the very
  * bottom, collecting every saved post link on the way. Read-only: it never
- * clicks, likes, unsaves or opens anything.
+ * likes, unsaves or opens a post. A small badge in the corner shows progress.
  *
- * Run it on https://www.instagram.com/<username>/saved/all-posts/
- * (or a collection: https://www.instagram.com/<username>/saved/<name>/<id>/)
- * by pasting the whole file into the browser DevTools console, or by having an
- * AI agent inject it with a browser JavaScript tool.
+ * Run it on any instagram.com page while signed in. From the home page it
+ * walks Profile > Saved > All posts by itself. On a saved collection
+ * (/<username>/saved/<name>/<id>/) it scrolls that collection instead.
  *
- * It returns at once and keeps scrolling in the background. Then use:
+ * Ways to run it:
+ *   - the bookmark button (see README / install page), one click
+ *   - paste this whole file into the browser DevTools console
+ *   - an AI agent injects it with a browser JavaScript tool
+ *
+ * It returns at once and keeps going in the background. Then:
  *   igSaves.status()          progress: status, found, minutes, atBottom ...
  *   igSaves.stop()            stop early
  *   igSaves.start()           resume after stop / block / time limit
@@ -22,14 +26,15 @@
  *
  * Optional settings, set BEFORE running:
  *   window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800, idleRounds: 10,
- *                              stallMinutes: 4, maxMinutes: 90 };
+ *                              stallMinutes: 4, maxMinutes: 90, badge: true };
  */
 (() => {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const prev = window.igSaves;
-  if (prev && prev.state && prev.state.status === 'running') {
+  if (prev && prev.state && /^(running|navigating)$/.test(prev.state.status)) {
+    if (prev.showBadge) prev.showBadge();
     return prev.status();
   }
 
@@ -41,23 +46,21 @@
       idleRounds: 10, // steps at the bottom with nothing new before it calls it done
       stallMinutes: 4, // give up if no new post shows up for this long
       maxMinutes: 90, // hard stop for one run (resume with igSaves.start())
+      badge: true, // show the progress badge in the corner
     },
     window.IG_SAVES_CONFIG || {}
   );
 
   const POST_RE = /\/(p|reel|tv)\/([A-Za-z0-9_-]+)/;
-  const path = location.pathname;
-  // Re-running on the same page keeps what was already collected.
-  const found =
-    prev && prev.state && prev.state.path === path && prev._found instanceof Map
-      ? prev._found
-      : new Map();
+  const USER_LINK_RE = /^\/([A-Za-z0-9._]+)\/$/;
+  const SAVED_GRID_RE = /^\/([A-Za-z0-9._]+)\/saved\/.+/; // all-posts or one collection
 
+  let found = new Map();
   const state = {
     version: VERSION,
     status: 'idle',
     reason: '',
-    path,
+    path: location.pathname,
     startedAt: Date.now(),
     endedAt: null,
     steps: 0,
@@ -72,6 +75,61 @@
     const el = page();
     return el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
   };
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  async function waitFor(fn, ms = 10000) {
+    const t = Date.now();
+    while (Date.now() - t < ms) {
+      const v = fn();
+      if (v) return v;
+      await sleep(250);
+    }
+    return null;
+  }
+
+  // ---------- getting to the saved posts ----------
+
+  function myUsername() {
+    const m = location.pathname.match(/^\/([A-Za-z0-9._]+)\/saved\//);
+    if (m) return m[1];
+    const links = [...document.querySelectorAll('a[href]')].filter(
+      (a) => USER_LINK_RE.test(a.getAttribute('href') || '') && a.querySelector('img') && visible(a)
+    );
+    const byText = links.find((a) => /^profile$/i.test(a.innerText.trim()));
+    // The sidebar (left on desktop, bottom on narrow screens) holds your own profile picture.
+    const inNav = links.find((a) => {
+      const r = a.getBoundingClientRect();
+      return r.width < 300 && (r.left < 150 || r.top > window.innerHeight - 120);
+    });
+    const a = byText || inNav;
+    return a ? a.getAttribute('href').match(USER_LINK_RE)[1] : null;
+  }
+
+  // Clicking Instagram's own links changes pages without a reload, so this script keeps running.
+  async function follow(selector, isThere) {
+    const link = await waitFor(() => [...document.querySelectorAll(selector)].find(visible));
+    if (!link) return false;
+    link.click();
+    return !!(await waitFor(() => isThere(location.pathname)));
+  }
+
+  async function goToSaves(user) {
+    const p = () => location.pathname;
+    if (p() !== `/${user}/` && !p().startsWith(`/${user}/saved/`)) {
+      if (!(await follow(`a[href="/${user}/"]`, (x) => x === `/${user}/`))) return false;
+    }
+    if (p() === `/${user}/`) {
+      if (!(await follow(`a[href="/${user}/saved/"]`, (x) => x.startsWith(`/${user}/saved/`)))) return false;
+    }
+    if (p() === `/${user}/saved/`) {
+      if (!(await follow(`a[href="/${user}/saved/all-posts/"]`, (x) => SAVED_GRID_RE.test(x)))) return false;
+    }
+    return SAVED_GRID_RE.test(p());
+  }
+
+  // ---------- scrolling and collecting ----------
 
   function collect() {
     let added = 0;
@@ -121,14 +179,16 @@
     state.note = '';
     if (status === 'done') window.scrollTo(0, page().scrollHeight);
     console.log(`[igSaves] ${status}: ${reason}. ${found.size} saved posts collected.`);
+    renderBadge();
   }
 
   async function run() {
     const runStart = Date.now();
     let lastNewAt = Date.now();
     collect();
+    renderBadge();
     while (state.status === 'running') {
-      if (location.pathname !== path) return finish('stopped', `page changed to ${location.pathname}`);
+      if (location.pathname !== state.path) return finish('stopped', `page changed to ${location.pathname}`);
       const blocked = blockedText();
       if (blocked) return finish('blocked', `Instagram says: ${blocked}`);
       if (Date.now() - runStart > cfg.maxMinutes * 60000) {
@@ -171,12 +231,102 @@
           }
         }
       }
+      renderBadge();
 
       if (state.idle >= cfg.idleRounds) return finish('done', 'reached the bottom of the saved posts');
       if (Date.now() - lastNewAt > cfg.stallMinutes * 60000) {
         return finish('done', `no new posts for ${cfg.stallMinutes} minutes; treated as the bottom`);
       }
     }
+  }
+
+  // ---------- the corner badge (built with DOM calls only, no HTML strings) ----------
+
+  const BADGE_ID = 'ig-saves-scroller-badge';
+  let badgeClosed = false;
+
+  function button(label, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText =
+      'all:unset;cursor:pointer;padding:4px 9px;border-radius:6px;background:#fff;color:#111;font-weight:600;font-size:12px';
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    });
+    return b;
+  }
+
+  function renderBadge() {
+    if (!cfg.badge || badgeClosed || !document.body) return;
+    let el = document.getElementById(BADGE_ID);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = BADGE_ID;
+      el.setAttribute('role', 'status');
+      el.style.cssText =
+        'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;gap:10px;align-items:center;' +
+        'max-width:360px;padding:10px 12px;border-radius:10px;background:#111;color:#fff;' +
+        'font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+      document.body.appendChild(el);
+    }
+    const n = found.size;
+    const texts = {
+      idle: 'Instagram saves: ready',
+      navigating: 'Opening your saved posts…',
+      running: state.note
+        ? `Paused at ${n} saved posts: keep this tab in front`
+        : `Scrolling to the bottom… ${n} saved posts loaded`,
+      done: `Reached the bottom: ${n} saved posts`,
+      stopped: `Stopped at ${n} saved posts`,
+      blocked: `Instagram asked to slow down. ${n} loaded; try again later`,
+      error: `Something went wrong: ${state.reason}`,
+    };
+    const text = document.createElement('span');
+    text.textContent = texts[state.status] || state.status;
+    const parts = [text];
+    if (state.status === 'running' || state.status === 'navigating') {
+      parts.push(button('Stop', () => api.stop()));
+    } else {
+      if (n) parts.push(button('Download list', () => api.download('csv')));
+      if (state.status === 'stopped' && SAVED_GRID_RE.test(location.pathname)) {
+        parts.push(button('Resume', () => api.start()));
+      }
+      parts.push(
+        button('×', () => {
+          badgeClosed = true;
+          el.remove();
+        })
+      );
+    }
+    el.replaceChildren(...parts);
+  }
+
+  // ---------- main ----------
+
+  async function begin() {
+    state.status = 'navigating';
+    renderBadge();
+    if (!SAVED_GRID_RE.test(location.pathname)) {
+      const user = myUsername();
+      if (!user) {
+        return finish('error', 'could not find your username; open your saved posts and run it again');
+      }
+      const ok = await goToSaves(user);
+      if (state.status !== 'navigating') return; // stopped while on the way
+      if (!ok) {
+        // Fallback: a normal page load. The script stops here; run it once more on the saved page.
+        state.status = 'idle';
+        location.assign(`/${user}/saved/all-posts/`);
+        return;
+      }
+    }
+    await waitFor(() => document.querySelector('main a[href*="/p/"], main a[href*="/reel/"]'), 10000);
+    if (state.status !== 'navigating') return;
+    state.status = 'idle';
+    api.start();
   }
 
   const slice = (start = 0, count = 300) => [...found.values()].slice(start, start + count);
@@ -186,7 +336,9 @@
     version: VERSION,
     state,
     config: cfg,
-    _found: found,
+    get _found() {
+      return found;
+    },
     status() {
       const el = page();
       return {
@@ -200,14 +352,19 @@
         atBottom: atBottom(),
         pageHeight: el.scrollHeight,
         tabHidden: document.hidden,
-        path: state.path,
+        path: location.pathname,
       };
     },
     start() {
       if (state.status === 'running') return api.status();
-      if (location.pathname !== path) {
-        return { error: `Open ${path} again (or run the script fresh on the new page).` };
+      if (state.status !== 'idle' && location.pathname !== state.path) {
+        return { error: `Open ${state.path} again, or run the script fresh on this page.` };
       }
+      // Re-running on the same saved page keeps what was already collected.
+      if (prev && prev._found instanceof Map && prev.state && prev.state.path === location.pathname && !found.size) {
+        found = prev._found;
+      }
+      state.path = location.pathname;
       state.status = 'running';
       state.reason = '';
       state.endedAt = null;
@@ -216,8 +373,12 @@
       return api.status();
     },
     stop() {
-      if (state.status === 'running') finish('stopped', 'stopped by request');
+      if (/^(running|navigating)$/.test(state.status)) finish('stopped', 'stopped by request');
       return api.status();
+    },
+    showBadge() {
+      badgeClosed = false;
+      renderBadge();
     },
     items: slice,
     tsv(start = 0, count = 300) {
@@ -247,9 +408,11 @@
   };
 
   window.igSaves = api;
-  if (!POST_RE.test(document.querySelector('main a[href*="/p/"], main a[href*="/reel/"]')?.getAttribute('href') || '') &&
-      !/\/saved\//.test(path)) {
-    return { error: 'This does not look like an Instagram Saved page. Open https://www.instagram.com/<username>/saved/all-posts/ first.' };
+
+  if (!/(^|\.)instagram\.com$/.test(location.hostname)) {
+    location.href = 'https://www.instagram.com/';
+    return { status: 'opening instagram.com; run it again there' };
   }
-  return api.start();
+  begin().catch((e) => finish('error', String((e && e.message) || e)));
+  return { status: 'navigating', note: 'started; check igSaves.status()' };
 })();

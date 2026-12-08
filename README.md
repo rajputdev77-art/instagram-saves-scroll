@@ -1,19 +1,42 @@
 # instagram-saves-scroll
 
-A Claude skill that scrolls your Instagram **Saved** page all the way to the
-bottom, so every saved post is loaded, and can export the full list of saved
-post links.
+Get to the bottom of your Instagram **Saved** posts in one click.
 
-Instagram's Saved grid loads about a dozen posts at a time. Getting to your
-oldest saves by hand means a lot of scrolling. This skill has Claude inject a
-small script into your signed-in Instagram tab. The script scrolls at a human
-pace until nothing new loads, records every post on the way, and leaves the
-page at the very bottom.
+Instagram's Saved grid loads about a dozen posts at a time, so reaching your
+oldest saves by hand means a lot of scrolling. This project does it for you. It
+opens your saved posts, scrolls at a human pace until nothing new loads, shows
+a counter while it works, and stops at the very bottom. It can also give you
+the full list of saved post links.
 
-It is **read-only**: it never clicks, likes, comments, unsaves or opens a post,
-and it never touches your password.
+It is **read-only**. To reach your saves it follows Instagram's own Profile >
+Saved > All posts links, the same ones you would click. It never likes,
+comments, unsaves or opens a post, never touches your password, and sends
+nothing anywhere.
 
-## Install
+There are two ways to use it:
+
+- **A one-click bookmark button** for your browser.
+- **A Claude skill**, so you can just ask Claude to do it.
+
+## One-click button
+
+**Install page: https://rajputdev77-art.github.io/instagram-saves-scroll/**
+
+1. Open the install page and drag the pink **IG Saves** button onto your
+   bookmarks bar. Press `Ctrl+Shift+B` (`Cmd+Shift+B` on a Mac) if the bar is hidden.
+2. Go to [instagram.com](https://www.instagram.com/) on your computer, signed in.
+3. Click **IG Saves**. A badge at the top of the page shows progress. When it
+   says *Reached the bottom*, you're at your oldest save. Click **Download list**
+   if you want every saved post as a CSV file.
+
+Click it inside a saved collection and it scrolls that collection instead. If a
+click only opens your saved page, click it once more.
+
+The button's code is in [`dist/bookmarklet.txt`](dist/bookmarklet.txt), built
+from [`scripts/scroll-saves.js`](scripts/scroll-saves.js) by
+`node tools/build-bookmarklet.js`.
+
+## Claude skill
 
 ### Claude Code
 
@@ -37,7 +60,7 @@ the Claude desktop app. Sign in to Instagram in that browser yourself.
 
 Zip this folder and upload it as a custom skill in Claude's settings.
 
-## Use
+### Use
 
 Ask Claude things like:
 
@@ -46,9 +69,7 @@ Ask Claude things like:
 - "Export my Instagram saved posts to a file."
 - "Find the pasta recipe I saved on Instagram ages ago."
 
-Claude opens `instagram.com/<you>/saved/all-posts/` (or a collection you name),
-runs the script, checks progress every 15 to 30 seconds, and reports when it
-reaches the bottom. If you asked for a list, it writes a tab-separated file:
+If you ask for a list, Claude writes a tab-separated file:
 
 | column | meaning |
 |---|---|
@@ -57,13 +78,11 @@ reaches the bottom. If you asked for a list, it writes a tab-separated file:
 | `type` | post, reel, carousel or video |
 | `alt` | Instagram's image description, useful for searching |
 
-## Use it without Claude
+## From the browser console
 
-1. Open `https://www.instagram.com/<your-username>/saved/all-posts/` in a desktop browser.
-2. Open DevTools (F12), go to **Console**, paste all of
-   [`scripts/scroll-saves.js`](scripts/scroll-saves.js) and press Enter.
-3. Leave the tab in front. Check on it with `igSaves.status()`.
-4. When `status` is `done`, run `igSaves.download('csv')` (or `'json'`) to save the list.
+Paste all of [`scripts/scroll-saves.js`](scripts/scroll-saves.js) into the
+DevTools console (F12) on any instagram.com page. It does the same as the
+button, and adds these commands:
 
 | command | does |
 |---|---|
@@ -72,9 +91,9 @@ reaches the bottom. If you asked for a list, it writes a tab-separated file:
 | `igSaves.start()` | resume after a stop, block or time limit (keeps what it found) |
 | `igSaves.tsv(0, 300)` / `igSaves.items(0, 300)` | the list, 300 at a time |
 | `igSaves.csv()` | the whole list as CSV text |
-| `igSaves.download('csv')` | save the list as a file |
+| `igSaves.download('csv')` | save the list as a file (also `'json'`) |
 
-Optional settings, set before pasting the script:
+Optional settings, set before running the script:
 
 ```js
 window.IG_SAVES_CONFIG = {
@@ -82,7 +101,8 @@ window.IG_SAVES_CONFIG = {
   maxDelayMs: 1800,  // longest pause
   idleRounds: 10,    // steps at the bottom with nothing new before it stops
   stallMinutes: 4,   // stop if no new post appears for this long
-  maxMinutes: 90     // hard stop per run; igSaves.start() continues
+  maxMinutes: 90,    // hard stop per run; igSaves.start() continues
+  badge: true        // show the progress badge
 };
 ```
 
@@ -101,15 +121,15 @@ it stops with status `blocked` instead of pushing on.
   minimized window or a fully covered window as hidden, and Instagram stops
   loading posts there. The script pauses (it doesn't give up) until the tab is
   visible again.
-- Tested in December 2026 on Chrome for Windows: a 16-post Saved page reached
-  its end in about 25 seconds, and a large grid loaded about 380 posts a minute.
-  Instagram changes its pages often; if the script stops finding posts, open an issue.
+- Tested in December 2026 on desktop Chrome for Windows: from the Instagram
+  home page, one run opened a 16-post Saved page and reached its end in about
+  25 seconds; on a large grid it loaded about 380 posts a minute. Instagram
+  changes its pages often; if it stops working, open an issue.
+- It needs desktop Instagram in a browser. It doesn't work in the phone app.
 - Big save lists (thousands of posts) can take a while. Use the default pace:
   faster settings make "try again later" blocks more likely.
-- Automated browsing may conflict with Instagram's terms of use. The script
-  only reads your own saves at a human pace, but whether to run it is your call.
-- Your list of saves is your own data. The script keeps it in the page; nothing
-  is sent anywhere.
+- Automated browsing may conflict with Instagram's terms of use. This only
+  reads your own saves at a human pace, but whether to run it is your call.
 
 ## License
 
