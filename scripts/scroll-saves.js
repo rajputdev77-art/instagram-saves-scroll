@@ -1,0 +1,255 @@
+/*
+ * Instagram Saves Scroller v1.0.0
+ * https://github.com/rajputdev77-art/instagram-saves-scroll
+ *
+ * Scrolls an Instagram "Saved" page (All posts, or one collection) to the very
+ * bottom, collecting every saved post link on the way. Read-only: it never
+ * clicks, likes, unsaves or opens anything.
+ *
+ * Run it on https://www.instagram.com/<username>/saved/all-posts/
+ * (or a collection: https://www.instagram.com/<username>/saved/<name>/<id>/)
+ * by pasting the whole file into the browser DevTools console, or by having an
+ * AI agent inject it with a browser JavaScript tool.
+ *
+ * It returns at once and keeps scrolling in the background. Then use:
+ *   igSaves.status()          progress: status, found, minutes, atBottom ...
+ *   igSaves.stop()            stop early
+ *   igSaves.start()           resume after stop / block / time limit
+ *   igSaves.tsv(0, 300)       saved posts 0..299 as tab-separated lines
+ *   igSaves.items(0, 300)     the same as objects
+ *   igSaves.csv()             everything as CSV text
+ *   igSaves.download('csv')   save a file (also 'json')
+ *
+ * Optional settings, set BEFORE running:
+ *   window.IG_SAVES_CONFIG = { minDelayMs: 900, maxDelayMs: 1800, idleRounds: 10,
+ *                              stallMinutes: 4, maxMinutes: 90 };
+ */
+(() => {
+  'use strict';
+
+  const VERSION = '1.0.0';
+  const prev = window.igSaves;
+  if (prev && prev.state && prev.state.status === 'running') {
+    return prev.status();
+  }
+
+  const cfg = Object.assign(
+    {
+      minDelayMs: 900, // shortest pause between scroll steps
+      maxDelayMs: 1800, // longest pause (random in between, to keep a human pace)
+      stepViewport: 0.9, // how far one step scrolls, as a share of the window height
+      idleRounds: 10, // steps at the bottom with nothing new before it calls it done
+      stallMinutes: 4, // give up if no new post shows up for this long
+      maxMinutes: 90, // hard stop for one run (resume with igSaves.start())
+    },
+    window.IG_SAVES_CONFIG || {}
+  );
+
+  const POST_RE = /\/(p|reel|tv)\/([A-Za-z0-9_-]+)/;
+  const path = location.pathname;
+  // Re-running on the same page keeps what was already collected.
+  const found =
+    prev && prev.state && prev.state.path === path && prev._found instanceof Map
+      ? prev._found
+      : new Map();
+
+  const state = {
+    version: VERSION,
+    status: 'idle',
+    reason: '',
+    path,
+    startedAt: Date.now(),
+    endedAt: null,
+    steps: 0,
+    idle: 0,
+    note: '',
+  };
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pause = () => cfg.minDelayMs + Math.random() * (cfg.maxDelayMs - cfg.minDelayMs);
+  const page = () => document.scrollingElement || document.documentElement;
+  const atBottom = () => {
+    const el = page();
+    return el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+  };
+
+  function collect() {
+    let added = 0;
+    const root = document.querySelector('main') || document;
+    for (const a of root.querySelectorAll('a[href]')) {
+      const m = (a.getAttribute('href') || '').match(POST_RE);
+      if (!m || found.has(m[2])) continue;
+      const icons = [...a.querySelectorAll('svg[aria-label]')]
+        .map((s) => s.getAttribute('aria-label'))
+        .join(' ');
+      let type = m[1] === 'p' ? 'post' : m[1];
+      if (/clip|reel/i.test(icons)) type = 'reel';
+      else if (/carousel/i.test(icons)) type = 'carousel';
+      else if (/video/i.test(icons)) type = 'video';
+      const img = a.querySelector('img');
+      found.set(m[2], {
+        n: found.size + 1,
+        url: `https://www.instagram.com/${m[1]}/${m[2]}/`,
+        type,
+        alt: ((img && img.alt) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+      });
+      added++;
+    }
+    return added;
+  }
+
+  function loading() {
+    return !!document.querySelector(
+      'main [role="progressbar"], main svg[aria-label^="Loading"], main [data-visualcompletion="loading-state"]'
+    );
+  }
+
+  function blockedText() {
+    for (const d of document.querySelectorAll('[role="dialog"], [role="alertdialog"]')) {
+      const t = (d.innerText || '').replace(/\s+/g, ' ').trim();
+      if (/try again later|wait a few minutes|restrict certain activity|something went wrong/i.test(t)) {
+        return t.slice(0, 200);
+      }
+    }
+    return '';
+  }
+
+  function finish(status, reason) {
+    state.status = status;
+    state.reason = reason;
+    state.endedAt = Date.now();
+    state.note = '';
+    if (status === 'done') window.scrollTo(0, page().scrollHeight);
+    console.log(`[igSaves] ${status}: ${reason}. ${found.size} saved posts collected.`);
+  }
+
+  async function run() {
+    const runStart = Date.now();
+    let lastNewAt = Date.now();
+    collect();
+    while (state.status === 'running') {
+      if (location.pathname !== path) return finish('stopped', `page changed to ${location.pathname}`);
+      const blocked = blockedText();
+      if (blocked) return finish('blocked', `Instagram says: ${blocked}`);
+      if (Date.now() - runStart > cfg.maxMinutes * 60000) {
+        return finish('stopped', `time limit of ${cfg.maxMinutes} minutes (run igSaves.start() to continue)`);
+      }
+      if (document.hidden) {
+        // Hidden tabs do not load more posts, so wait instead of counting idle steps.
+        state.note = 'paused: the tab is in the background; bring it to the front';
+        lastNewAt = Date.now();
+        await sleep(1000);
+        continue;
+      }
+      state.note = '';
+
+      const el = page();
+      const heightBefore = el.scrollHeight;
+      const topBefore = el.scrollTop;
+      window.scrollBy(0, Math.round(window.innerHeight * cfg.stepViewport));
+      state.steps++;
+      await sleep(pause());
+
+      const added = collect();
+      const grew = page().scrollHeight > heightBefore;
+      const moved = page().scrollTop !== topBefore;
+      if (added) lastNewAt = Date.now();
+
+      if (added || grew) {
+        state.idle = 0;
+      } else if ((atBottom() || !moved) && !loading()) {
+        state.idle++;
+        if (state.idle % 3 === 0) {
+          // Nudge: step back up and down again so Instagram notices the bottom.
+          window.scrollBy(0, -window.innerHeight);
+          await sleep(500);
+          window.scrollTo(0, page().scrollHeight);
+          await sleep(pause());
+          if (collect()) {
+            state.idle = 0;
+            lastNewAt = Date.now();
+          }
+        }
+      }
+
+      if (state.idle >= cfg.idleRounds) return finish('done', 'reached the bottom of the saved posts');
+      if (Date.now() - lastNewAt > cfg.stallMinutes * 60000) {
+        return finish('done', `no new posts for ${cfg.stallMinutes} minutes; treated as the bottom`);
+      }
+    }
+  }
+
+  const slice = (start = 0, count = 300) => [...found.values()].slice(start, start + count);
+  const clean = (s) => String(s).replace(/[\t\r\n]+/g, ' ');
+
+  const api = {
+    version: VERSION,
+    state,
+    config: cfg,
+    _found: found,
+    status() {
+      const el = page();
+      return {
+        status: state.status,
+        reason: state.reason,
+        note: state.note,
+        found: found.size,
+        steps: state.steps,
+        idle: state.idle,
+        minutes: Math.round(((state.endedAt || Date.now()) - state.startedAt) / 6000) / 10,
+        atBottom: atBottom(),
+        pageHeight: el.scrollHeight,
+        tabHidden: document.hidden,
+        path: state.path,
+      };
+    },
+    start() {
+      if (state.status === 'running') return api.status();
+      if (location.pathname !== path) {
+        return { error: `Open ${path} again (or run the script fresh on the new page).` };
+      }
+      state.status = 'running';
+      state.reason = '';
+      state.endedAt = null;
+      state.idle = 0;
+      run().catch((e) => finish('error', String((e && e.message) || e)));
+      return api.status();
+    },
+    stop() {
+      if (state.status === 'running') finish('stopped', 'stopped by request');
+      return api.status();
+    },
+    items: slice,
+    tsv(start = 0, count = 300) {
+      return slice(start, count)
+        .map((x) => [x.n, x.url, x.type, clean(x.alt)].join('\t'))
+        .join('\n');
+    },
+    csv() {
+      const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+      return ['n,url,type,alt']
+        .concat(slice(0, found.size).map((x) => [x.n, q(x.url), x.type, q(x.alt)].join(',')))
+        .join('\n');
+    },
+    download(format = 'csv') {
+      const isJson = format === 'json';
+      const body = isJson ? JSON.stringify(slice(0, found.size), null, 2) : api.csv();
+      const blob = new Blob([body], { type: isJson ? 'application/json' : 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `instagram-saves-${new Date().toISOString().slice(0, 10)}.${isJson ? 'json' : 'csv'}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return `${found.size} saved posts written to ${a.download}`;
+    },
+  };
+
+  window.igSaves = api;
+  if (!POST_RE.test(document.querySelector('main a[href*="/p/"], main a[href*="/reel/"]')?.getAttribute('href') || '') &&
+      !/\/saved\//.test(path)) {
+    return { error: 'This does not look like an Instagram Saved page. Open https://www.instagram.com/<username>/saved/all-posts/ first.' };
+  }
+  return api.start();
+})();
