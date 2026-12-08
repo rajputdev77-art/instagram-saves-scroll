@@ -55,6 +55,11 @@ browser tools can do.
    ```
 
    Give the user a short progress line now and then (found so far, minutes).
+   Expect about 10 saves a second at first. Past about 1,500 saves Instagram's
+   own page slows down a lot (its redraws block the page for seconds, and the
+   JavaScript tool may time out); that is not a script fault. Poll less often
+   then (every 30 to 60 seconds), and tell the user the count and that the
+   badge's Stop button ends it early.
    While it runs:
    - Don't navigate the tab, open posts, or switch it to the background:
      Instagram only loads more posts in a visible tab. Chrome also counts a
